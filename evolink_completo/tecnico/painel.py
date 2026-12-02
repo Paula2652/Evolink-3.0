@@ -14,8 +14,6 @@ from tecnico.chamados import TelaChamados
 from tecnico.cadastros import TelaCadastros
 from tecnico.relatorios import TelaRelatorios
 from tecnico.graficos import TelaGraficos
-from tecnico.base_conhecimento import TelaBaseConhecimento
-from tecnico.pagamentos import TelaPagamentos
 from tecnico.notificacoes import TelaNotificacoes
 from tecnico.desempenho_ia import TelaDesempenhoIA
 
@@ -50,7 +48,7 @@ class TelaPainel(Tela):
         # cards
         grade = ctk.CTkFrame(caixa, fg_color=BRANCO)
         grade.pack(fill="both", expand=True, pady=(6, 0))
-        for c in range(4):
+        for c in range(3):
             grade.grid_columnconfigure(c, weight=1, uniform="col")
         for r in range(2):
             grade.grid_rowconfigure(r, weight=1, uniform="lin")
@@ -61,14 +59,12 @@ class TelaPainel(Tela):
             ("⚙", NAVY, "Cadastros", "Clientes, usuários e computadores", TelaCadastros),
             ("▤", VERDE, "Relatórios", "Números e exportação", TelaRelatorios),
             ("◔", LARANJA, "Gráficos", "Chamados e problemas", TelaGraficos),
-            ("★", "#7B61FF", "Base de conhecimento", "Causas e soluções", TelaBaseConhecimento),
-            ("$", VERDE, "Pagamentos", "Pagamentos dos clientes", TelaPagamentos),
             ("✉", VERMELHO, "Notificações",
              f"{nao_lidas} não lida(s)" if nao_lidas else "Nenhuma nova", TelaNotificacoes),
             ("✦", AZUL, "Desempenho da IA", "Taxa de acerto", TelaDesempenhoIA),
         ]
         for i, (icone, cor, titulo, sub, classe) in enumerate(cards):
-            self._cartao(grade, i // 4, i % 4, icone, cor, titulo, sub, classe)
+            self._cartao(grade, i // 3, i % 3, icone, cor, titulo, sub, classe)
 
     def _cartao(self, pai, linha, coluna, icone, cor, titulo, sub, classe):
         cartao = ctk.CTkFrame(pai, fg_color=FUNDO_CLARO, corner_radius=16, height=120)
