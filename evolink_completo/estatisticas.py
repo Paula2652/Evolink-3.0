@@ -4,7 +4,7 @@ EvoLink - Contas usadas nos relatórios, gráficos e no desempenho da IA.
 Tudo sai das listas de dados.py (depois, de consultas ao banco).
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
 import dados
@@ -170,3 +170,157 @@ def linhas_exportacao():
             ctx["tecnico"]["nome"].title() if ctx["tecnico"] else "", c["descricao"],
         ])
     return linhas
+
+
+# ======================================================================
+# Análise de recorrências (NOVO)
+# ======================================================================
+def _causa_efetiva(chamado):
+    """Causa confirmada pelo técnico ou, se ainda não há, a sugerida pela IA."""
+    return chamado["id_causa_real"] if chamado["id_causa_real"] is not None else chamado["id_causa"]
+
+
+def reincidencia_por_computador(minimo=2):
+    """Computadores com pelo menos `minimo` chamados, do maior para o menor."""
+    contagem = Counter()
+    causas_por_pc = defaultdict(Counter)
+    for c in CHAMADOS:
+        if c["id_computador"] is None:
+            continue
+        contagem[c["id_computador"]] += 1
+        causas_por_pc[c["id_computador"]][_causa_efetiva(c)] += 1
+    resultado = []
+    for id_pc, total in contagem.items():
+        if total < minimo:
+            continue
+        pc = dados.computador_por_id(id_pc)
+        if not pc:
+            continue
+        causa_comum = causas_por_pc[id_pc].most_common(1)[0][0]
+        resultado.append({
+            "id_computador": id_pc,
+            "descricao": f"{pc['marca']} {pc['modelo']} (IP {pc['ip']})",
+            "total": total,
+            "causa": nome_causa(causa_comum),
+        })
+    return sorted(resultado, key=lambda x: x["total"], reverse=True)
+
+
+def reincidencia_por_usuario(minimo=2):
+    """Usuários com pelo menos `minimo` chamados, do maior para o menor."""
+    contagem = Counter()
+    causas_por_usuario = defaultdict(Counter)
+    for c in CHAMADOS:
+        pc = dados.computador_por_id(c["id_computador"]) if c["id_computador"] else None
+        if not pc:
+            continue
+        usuario = dados.usuario_por_id(pc["id_usuario"])
+        if not usuario:
+            continue
+        contagem[usuario["id_usuario"]] += 1
+        causas_por_usuario[usuario["id_usuario"]][_causa_efetiva(c)] += 1
+    resultado = []
+    for id_u, total in contagem.items():
+        if total < minimo:
+            continue
+        usuario = dados.usuario_por_id(id_u)
+        causa_comum = causas_por_usuario[id_u].most_common(1)[0][0]
+        resultado.append({
+            "id_usuario": id_u,
+            "nome": usuario["nome"],
+            "setor": usuario["setor"],
+            "total": total,
+            "causa": nome_causa(causa_comum),
+        })
+    return sorted(resultado, key=lambda x: x["total"], reverse=True)
+
+
+def reincidencia_causa_por_computador(minimo=2):
+    """Pares (computador, causa) que se repetem — a recorrência 'verdadeira'."""
+    contagem = Counter()
+    for c in CHAMADOS:
+        if c["id_computador"] is None:
+            continue
+        contagem[(c["id_computador"], _causa_efetiva(c))] += 1
+    resultado = []
+    for (id_pc, id_causa), total in contagem.items():
+        if total < minimo:
+            continue
+        pc = dados.computador_por_id(id_pc)
+        if not pc:
+            continue
+        resultado.append({
+            "descricao": f"{pc['marca']} {pc['modelo']} → {nome_causa(id_causa)}",
+            "total": total,
+        })
+    return sorted(resultado, key=lambda x: x["total"], reverse=True)
+
+
+def reincidencia_por_cliente(minimo=2):
+    """Clientes com pelo menos `minimo` chamados, do maior para o menor."""
+    contagem = Counter()
+    for c in CHAMADOS:
+        ctx = dados.contexto_chamado(c)
+        if ctx["cliente"]:
+            contagem[ctx["cliente"]["nome"]] += 1
+    return [(nome, n) for nome, n in contagem.most_common() if n >= minimo]
+
+
+def por_dia_semana():
+    """Chamados abertos por dia da semana (Seg a Dom)."""
+    nomes = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+    contagem = Counter()
+    for c in CHAMADOS:
+        a = ler_data(c["data_abertura"])
+        if a:
+            contagem[a.weekday()] += 1
+    return [(nomes[i], contagem.get(i, 0)) for i in range(7)]
+
+
+def por_faixa_horaria():
+    """Chamados por faixa de 3 horas (0-3h, 3-6h, ...)."""
+    contagem = Counter()
+    for c in CHAMADOS:
+        a = ler_data(c["data_abertura"])
+        if a:
+            contagem[a.hour] += 1
+    faixas = [("0-3h", 0), ("3-6h", 3), ("6-9h", 6), ("9-12h", 9),
+              ("12-15h", 12), ("15-18h", 15), ("18-21h", 18), ("21-24h", 21)]
+    return [(rotulo, sum(contagem.get(h, 0) for h in range(inicio, inicio + 3)))
+            for rotulo, inicio in faixas]
+
+
+def tempo_medio_entre_chamados_mesmo_pc():
+    """Tempo médio (em dias) entre dois chamados seguidos do mesmo computador."""
+    por_pc = defaultdict(list)
+    for c in CHAMADOS:
+        if c["id_computador"] is None:
+            continue
+        data = ler_data(c["data_abertura"])
+        if data:
+            por_pc[c["id_computador"]].append(data)
+    difs = []
+    for datas in por_pc.values():
+        if len(datas) < 2:
+            continue
+        datas.sort()
+        for i in range(1, len(datas)):
+            difs.append((datas[i] - datas[i - 1]).total_seconds() / 86400)
+    return sum(difs) / len(difs) if difs else None
+
+
+def resumo_reincidencia():
+    """Números gerais sobre reincidência (para os chips do topo da tela)."""
+    total = len(CHAMADOS)
+    if not total:
+        return {"pct_reincidentes": None, "qtd_computadores_reincidentes": 0,
+                "chamados_em_reincidentes": 0, "max_chamados_pc": 0, "tempo_medio": None}
+    pcs = reincidencia_por_computador(2)
+    em_reinc = sum(p["total"] for p in pcs)
+    return {
+        "pct_reincidentes": _percentual(em_reinc, total),
+        "qtd_computadores_reincidentes": len(pcs),
+        "chamados_em_reincidentes": em_reinc,
+        "max_chamados_pc": pcs[0]["total"] if pcs else 0,
+        "tempo_medio": tempo_medio_entre_chamados_mesmo_pc(),
+    }

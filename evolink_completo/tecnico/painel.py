@@ -16,6 +16,8 @@ from tecnico.relatorios import TelaRelatorios
 from tecnico.graficos import TelaGraficos
 from tecnico.notificacoes import TelaNotificacoes
 from tecnico.desempenho_ia import TelaDesempenhoIA
+# A importação da Base de Conhecimento foi removida daqui
+from tecnico.analise import TelaAnalise
 
 
 class TelaPainel(Tela):
@@ -45,12 +47,12 @@ class TelaPainel(Tela):
             faixa.grid_columnconfigure(i, weight=1, uniform="chip")
             chip(faixa, rotulo, valor, cor).grid(row=0, column=i, sticky="ew", padx=4)
 
-        # cards
+        # cards — 3 colunas (voltando ao padrão original)
         grade = ctk.CTkFrame(caixa, fg_color=BRANCO)
         grade.pack(fill="both", expand=True, pady=(6, 0))
         for c in range(3):
             grade.grid_columnconfigure(c, weight=1, uniform="col")
-        for r in range(2):
+        for r in range(3):
             grade.grid_rowconfigure(r, weight=1, uniform="lin")
 
         nao_lidas = resumo["nao_lidas"]
@@ -62,6 +64,8 @@ class TelaPainel(Tela):
             ("✉", VERMELHO, "Notificações",
              f"{nao_lidas} não lida(s)" if nao_lidas else "Nenhuma nova", TelaNotificacoes),
             ("✦", AZUL, "Desempenho da IA", "Taxa de acerto", TelaDesempenhoIA),
+            # O card da Base de Conhecimento foi removido daqui
+            ("▦", VERDE, "Análise de dados", "Recorrências e padrões", TelaAnalise),
         ]
         for i, (icone, cor, titulo, sub, classe) in enumerate(cards):
             self._cartao(grade, i // 3, i % 3, icone, cor, titulo, sub, classe)
